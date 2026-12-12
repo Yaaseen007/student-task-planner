@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Task Planner</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="page-wrapper">
+        <header class="hero">
+            <div class="hero-badge" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                    <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+                </svg>
+            </div>
+            <div>
+                <h1>Student Task Planner</h1>
+                <p class="subtitle">Organize your assignments, readings, and exam prep in one place.</p>
+            </div>
+        </header>
+
+        <main class="main-content">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <section class="alerts" aria-live="polite">
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }}" role="status">
+                                <span>{{ message }}</span>
+                            </div>
+                        {% endfor %}
+                    </section>
+                {% endif %}
+            {% endwith %}
+
+            <section class="summary-section" aria-label="Task summary">
+                <div class="summary-grid">
+                    <article class="stat-card stat-total">
+                        <span class="stat-label">Total Tasks</span>
+                        <strong class="stat-value">{{ total_tasks }}</strong>
+                    </article>
+                    <article class="stat-card stat-pending">
+                        <span class="stat-label">Pending</span>
+                        <strong class="stat-value">{{ pending_tasks }}</strong>
+                    </article>
+                    <article class="stat-card stat-completed">
+                        <span class="stat-label">Completed</span>
+                        <strong class="stat-value">{{ completed_tasks }}</strong>
+                    </article>
+                </div>
+
+                {% if total_tasks > 0 %}
+                    {% set completion_pct = ((completed_tasks / total_tasks) * 100) | round | int %}
+                    <div class="progress-card">
+                        <div class="progress-header">
+                            <span>Study Progress</span>
+                            <span>{{ completion_pct }}% completed</span>
+                        </div>
+                        <div class="progress-track" role="progressbar" aria-valuenow="{{ completion_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Study task completion progress">
+                            <div class="progress-fill" style="width: {{ completion_pct }}%;"></div>
+                        </div>
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="card add-task-card" aria-labelledby="add-task-heading">
+                <h2 id="add-task-heading" class="card-title">Add a Study Task</h2>
+                <form action="{{ url_for('add_task') }}" method="POST" class="add-task-form">
+                    <div class="form-group form-group-title">
+                        <label for="title">Task Name</label>
+                        <input
+                            type="text"
+                            id="title"
+                            name="title"
+                            placeholder="e.g., Revise Calculus Chapter 4"
+                            maxlength="200"
+                            required
+                        >
+                    </div>
+                    <div class="form-group form-group-date">
+                        <label for="due_date">Due Date</label>
+                        <input
+                            type="date"
+                            id="due_date"
+                            name="due_date"
+                            value="{{ today }}"
+                            required
+                        >
+                    </div>
+                    <div class="form-action">
+                        <button type="submit" class="btn btn-primary">+ Add Task</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card tasks-card" aria-labelledby="task-list-heading">
+                <div class="tasks-header">
+                    <h2 id="task-list-heading" class="card-title">Your Study Tasks</h2>
+                    <span class="count-pill">{{ total_tasks }} {{ 'task' if total_tasks == 1 else 'tasks' }}</span>
+                </div>
+
+                {% if tasks %}
+                    <ul class="task-list">
+                        {% for task in tasks %}
+                            {% set is_done = task['completed'] == 1 %}
+                            {% set is_overdue = (not is_done) and (task['due_date'] < today) %}
+                            {% set is_due_today = (not is_done) and (task['due_date'] == today) %}
+                            <li class="task-item {% if is_done %}is-completed{% elif is_overdue %}is-overdue{% endif %}">
+                                <div class="task-info">
+                                    <div class="task-title-row">
+                                        <span class="status-dot" aria-hidden="true"></span>
+                                        <span class="task-title">{{ task['title'] }}</span>
+                                    </div>
+                                    <div class="task-meta">
+                                        <span class="due-date">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                                <line x1="16" y1="2" x2="16" y2="6"></line>
+                                                <line x1="8" y1="2" x2="8" y2="6"></line>
+                                                <line x1="3" y1="10" x2="21" y2="10"></line>
+                                            </svg>
+                                            Due {{ task['due_date'] | format_date }}
+                                        </span>
+                                        {% if is_done %}
+                                            <span class="badge badge-completed">Completed</span>
+                                        {% elif is_overdue %}
+                                            <span class="badge badge-overdue">Overdue</span>
+                                        {% elif is_due_today %}
+                                            <span class="badge badge-today">Due Today</span>
+                                        {% else %}
+                                            <span class="badge badge-pending">Pending</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+
+                                <div class="task-actions">
+                                    <form action="{{ url_for('complete_task', task_id=task['id']) }}" method="POST">
+                                        {% if is_done %}
+                                            <button type="submit" class="btn btn-secondary">Undo</button>
+                                        {% else %}
+                                            <button type="submit" class="btn btn-complete">Mark Complete</button>
+                                        {% endif %}
+                                    </form>
+                                    <form action="{{ url_for('delete_task', task_id=task['id']) }}" method="POST">
+                                        <button type="submit" class="btn btn-delete">Delete</button>
+                                    </form>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="empty-state">
+                        <div class="empty-icon" aria-hidden="true">
+                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 11l3 3L22 4"></path>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                            </svg>
+                        </div>
+                        <h3>No study tasks yet</h3>
+                        <p>Add your first assignment, reading, or revision goal above to start planning.</p>
+                    </div>
+                {% endif %}
+            </section>
+        </main>
+
+        <footer class="footer">
+            <span>Student Task Planner</span>
+            <span aria-hidden="true">&middot;</span>
+            <a href="{{ url_for('health') }}">Health Check (<code>/health</code>)</a>
+        </footer>
+    </div>
+</body>
+</html>
